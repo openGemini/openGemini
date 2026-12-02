@@ -205,6 +205,7 @@ type Template struct {
 func NewTemplate(pattern string, defaultTags map[string]string, separator string) (*Template, error) {
 	tags := strings.Split(pattern, ".")
 	hasMeasurement := false
+	hasFieldWildcard := false
 	template := &Template{tags: tags, defaultTags: defaultTags, separator: separator}
 
 	for _, tag := range tags {
@@ -213,9 +214,14 @@ func NewTemplate(pattern string, defaultTags map[string]string, separator string
 		}
 		if tag == "measurement*" {
 			template.greedyMeasurement = true
+		} else if tag == "field*" {
+			hasFieldWildcard = true
 		}
 	}
 
+	if template.greedyMeasurement && hasFieldWildcard {
+		return nil, fmt.Errorf("either 'field*' or 'measurement*' can be used in each template (but not both together): %q", pattern)
+	}
 	if !hasMeasurement {
 		return nil, fmt.Errorf("no measurement specified for template. %q", pattern)
 	}
@@ -228,28 +234,14 @@ func NewTemplate(pattern string, defaultTags map[string]string, separator string
 func (t *Template) Apply(line string) (string, map[string]string, string, error) {
 	fields := strings.Split(line, ".")
 	var (
-		measurement            []string
-		tags                   = make(map[string][]string)
-		field                  string
-		hasFieldWildcard       = false
-		hasMeasurementWildcard = false
+		measurement []string
+		tags        = make(map[string][]string)
+		field       string
 	)
 
 	// Set any default tags
 	for k, v := range t.defaultTags {
 		tags[k] = append(tags[k], v)
-	}
-
-	// See if an invalid combination has been specified in the template:
-	for _, tag := range t.tags {
-		if tag == "measurement*" {
-			hasMeasurementWildcard = true
-		} else if tag == "field*" {
-			hasFieldWildcard = true
-		}
-	}
-	if hasFieldWildcard && hasMeasurementWildcard {
-		return "", nil, "", fmt.Errorf("either 'field*' or 'measurement*' can be used in each template (but not both together): %q", strings.Join(t.tags, t.separator))
 	}
 
 	for i, tag := range t.tags {

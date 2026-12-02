@@ -281,6 +281,10 @@ func TestNewService_InvalidConfig(t *testing.T) {
 
 	_, err = NewService(graphite.Config{Templates: []string{"host.region"}})
 	require.EqualError(t, err, "invalid graphite config: no measurement in template `host.region`")
+
+	service, err := NewService(graphite.Config{Templates: []string{"measurement*.field*"}})
+	require.ErrorContains(t, err, "either 'field*' or 'measurement*'")
+	require.Nil(t, service)
 }
 
 func TestPointToRow(t *testing.T) {
