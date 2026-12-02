@@ -49,7 +49,7 @@
 
 - [x] Data replication.
 - [x] Table level TTL.
-- [ ] OBS store.
+- [x] OBS store.
 - [x] Aggregation optimization.
 
 **v.1.4.1 (2025.06)**
@@ -111,12 +111,12 @@
 
   
 
+**v1.5.4**
+
+- [ ] Support Apache Arrow Flight in the Java, C++, Go, Python, Rust, and TypeScript SDKs.
+
 # SDK (Java/C++/Go/Python/Rust/TypeScript)
 
 v0.1.0 (2024.01)
 
 - [x] Basic API for reading and writing (Line Protocol).
-
-v0.2.0 (2024.02)
-
-- [ ] Support Arrow flight.
