@@ -256,6 +256,12 @@ func (d *DownSamplePolicyInfo) Check(rpi *RetentionPolicyInfo) error {
 	if d.DownSamplePolicies[len(d.DownSamplePolicies)-1].SampleInterval >= d.Duration {
 		return errors.New("max sample interval time must be smaller than retention policy duration")
 	}
+	// With a finite retention policy, retention may delete shards before the
+	// largest sample interval becomes eligible for downsampling. A zero
+	// retention duration means infinite retention and needs no such limit.
+	if rpi.Duration != 0 && d.DownSamplePolicies[len(d.DownSamplePolicies)-1].SampleInterval >= rpi.Duration {
+		return errors.New("max sample interval time must be smaller than the retention policy duration of the database")
+	}
 	return nil
 }
 
