@@ -4168,7 +4168,6 @@ func (data *Data) CreateDownSamplePolicy(database, rpName string, info *DownSamp
 	data.MaxTaskID++
 	info.TaskID = id
 	d.RetentionPolicies[rpName].DownSamplePolicyInfo = info
-	d.RetentionPolicies[rpName].Duration = info.Duration
 	return nil
 }
 

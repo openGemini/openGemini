@@ -777,6 +777,53 @@ func mustParseTime(layout, value string) time.Time {
 	return tm
 }
 
+func TestData_CreateDownSamplePolicyKeepsRetentionDuration(t *testing.T) {
+	data := initData()
+	dbName := "test"
+	rpName := "default"
+	rpi := &RetentionPolicyInfo{
+		Name:               rpName,
+		ReplicaN:           1,
+		ShardGroupDuration: 7 * 24 * time.Hour,
+		IndexGroupDuration: 30 * 365 * 24 * time.Hour}
+	if err := data.CreateDatabase(dbName, rpi, nil, false, 1, nil); err != nil {
+		t.Fatal(err)
+	}
+	info := &DownSamplePolicyInfo{
+		Duration: 70 * 24 * time.Hour,
+		DownSamplePolicies: []*DownSamplePolicy{
+			{SampleInterval: 7 * 24 * time.Hour, TimeInterval: time.Minute},
+			{SampleInterval: 14 * 24 * time.Hour, TimeInterval: 3 * time.Minute},
+		},
+	}
+	rp, err := data.GetDatabase(dbName)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := rp.GetRetentionPolicy(rpName)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// The sample-interval check uses the downsample duration, not the retention duration.
+	if err := info.Check(got); err != nil {
+		t.Fatalf("downsample sample-interval check failed on 0s retention policy: %v", err)
+	}
+	if err := data.CreateDownSamplePolicy(dbName, rpName, info); err != nil {
+		t.Fatal(err)
+	}
+	rp, err = data.GetDatabase(dbName)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err = rp.GetRetentionPolicy(rpName)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Duration != 0 {
+		t.Fatalf("retention policy duration changed by downsample: want 0, got %v", got.Duration)
+	}
+}
+
 func TestData_CreateRetentionPolicy(t *testing.T) {
 	data := initData()
 	dbName := "test"
