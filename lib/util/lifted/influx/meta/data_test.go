@@ -777,6 +777,85 @@ func mustParseTime(layout, value string) time.Time {
 	return tm
 }
 
+func TestData_CreateDownSamplePolicyKeepsRetentionDuration(t *testing.T) {
+	data := initData()
+	dbName := "test"
+	rpName := "default"
+	rpi := &RetentionPolicyInfo{
+		Name:               rpName,
+		ReplicaN:           1,
+		ShardGroupDuration: 7 * 24 * time.Hour,
+		IndexGroupDuration: 30 * 365 * 24 * time.Hour}
+	if err := data.CreateDatabase(dbName, rpi, nil, false, 1, nil); err != nil {
+		t.Fatal(err)
+	}
+	info := &DownSamplePolicyInfo{
+		Duration: 70 * 24 * time.Hour,
+		DownSamplePolicies: []*DownSamplePolicy{
+			{SampleInterval: 7 * 24 * time.Hour, TimeInterval: time.Minute},
+			{SampleInterval: 14 * 24 * time.Hour, TimeInterval: 3 * time.Minute},
+		},
+	}
+	rp, err := data.GetDatabase(dbName)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := rp.GetRetentionPolicy(rpName)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// The sample-interval check uses the downsample duration, not the retention duration.
+	if err := info.Check(got); err != nil {
+		t.Fatalf("downsample sample-interval check failed on 0s retention policy: %v", err)
+	}
+	if err := data.CreateDownSamplePolicy(dbName, rpName, info); err != nil {
+		t.Fatal(err)
+	}
+	rp, err = data.GetDatabase(dbName)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err = rp.GetRetentionPolicy(rpName)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Duration != 0 {
+		t.Fatalf("retention policy duration changed by downsample: want 0, got %v", got.Duration)
+	}
+}
+
+func TestDownSamplePolicyInfo_CheckFiniteRetention(t *testing.T) {
+	newInfo := func() *DownSamplePolicyInfo {
+		return &DownSamplePolicyInfo{
+			Duration: 70 * 24 * time.Hour,
+			DownSamplePolicies: []*DownSamplePolicy{
+				{SampleInterval: 7 * 24 * time.Hour, TimeInterval: time.Minute},
+				{SampleInterval: 14 * 24 * time.Hour, TimeInterval: 3 * time.Minute},
+			},
+		}
+	}
+	// 1d retention with 1h shards: 14d sample interval exceeds retention, must be rejected.
+	shortRpi := &RetentionPolicyInfo{ShardGroupDuration: time.Hour, Duration: 24 * time.Hour}
+	if err := newInfo().Check(shortRpi); err == nil {
+		t.Fatal("expected error when max sample interval is not smaller than finite retention duration")
+	}
+	// Equal to retention is also rejected.
+	equalRpi := &RetentionPolicyInfo{ShardGroupDuration: time.Hour, Duration: 14 * 24 * time.Hour}
+	if err := newInfo().Check(equalRpi); err == nil {
+		t.Fatal("expected error when max sample interval equals finite retention duration")
+	}
+	// Retention longer than the max sample interval is accepted.
+	longRpi := &RetentionPolicyInfo{ShardGroupDuration: time.Hour, Duration: 30 * 24 * time.Hour}
+	if err := newInfo().Check(longRpi); err != nil {
+		t.Fatalf("unexpected error with finite retention longer than max sample interval: %v", err)
+	}
+	// Infinite retention keeps working.
+	infiniteRpi := &RetentionPolicyInfo{ShardGroupDuration: time.Hour, Duration: 0}
+	if err := newInfo().Check(infiniteRpi); err != nil {
+		t.Fatalf("unexpected error with infinite retention: %v", err)
+	}
+}
+
 func TestData_CreateRetentionPolicy(t *testing.T) {
 	data := initData()
 	dbName := "test"
