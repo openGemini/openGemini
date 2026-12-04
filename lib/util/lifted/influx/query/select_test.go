@@ -203,3 +203,25 @@ func countOtherCall() influxql.Expr {
 		},
 	}
 }
+
+func TestNewProcessorOptionsStmt_ExceptSeriesLimit(t *testing.T) {
+	newStmt := func(slimit, soffset int) *influxql.SelectStatement {
+		return &influxql.SelectStatement{
+			Fields:           influxql.Fields{{Expr: &influxql.VarRef{Val: "value"}}},
+			Sources:          influxql.Sources{&influxql.Measurement{Name: "mst"}},
+			GroupByAllDims:   true,
+			ExceptDimensions: influxql.Dimensions{{Expr: &influxql.VarRef{Val: "host"}}},
+			SLimit:           slimit,
+			SOffset:          soffset,
+		}
+	}
+
+	_, err := NewProcessorOptionsStmtBase(newStmt(0, 0))
+	require.NoError(t, err)
+
+	_, err = NewProcessorOptionsStmtBase(newStmt(1, 0))
+	require.EqualError(t, err, "except: SLIMIT and SOFFSET are unsupported")
+
+	_, err = NewProcessorOptionsStmtBase(newStmt(0, 1))
+	require.EqualError(t, err, "except: SLIMIT and SOFFSET are unsupported")
+}

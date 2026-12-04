@@ -1192,6 +1192,10 @@ func (h *Handler) IsSmartQuery(q *influxql.Query, r *http.Request) (*smart_query
 	if len(selectStmt.Dimensions) > 1 {
 		return nil, false
 	}
+	// The smart query path does not apply SLIMIT and SOFFSET.
+	if selectStmt.SLimit > 0 || selectStmt.SOffset > 0 {
+		return nil, false
+	}
 	groupByInterval, err := selectStmt.GroupByInterval()
 	if err != nil || (len(selectStmt.Dimensions) == 1 && groupByInterval == 0) {
 		return nil, false

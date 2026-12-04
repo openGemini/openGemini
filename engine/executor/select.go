@@ -916,6 +916,16 @@ func buildExtendedPlan(ctx context.Context, stmt *influxql.SelectStatement, qc q
 	builder := NewLogicalPlanBuilderImpl(schema)
 	nodeTraits := []hybridqp.Trait{}
 	ctx = context.WithValue(ctx, hybridqp.NodeTrait, &nodeTraits)
+
+	// SLIMIT and SOFFSET select the series first, LIMIT and OFFSET are then
+	// applied to the rows of the selected series.
+	seriesLimit, seriesOffset := seriesLimitAndOffset(schema)
+	hasSeriesLimit := seriesLimit > 0 || seriesOffset > 0
+	var rowLimit *LimitTransformParameters
+	if hasSeriesLimit {
+		rowLimit = deferRowLimit(schema)
+	}
+
 	queryPlan, err := buildQueryPlan(ctx, stmt, qc, schema)
 	if err != nil {
 		return nil, err
@@ -933,6 +943,13 @@ func buildExtendedPlan(ctx context.Context, stmt *influxql.SelectStatement, qc q
 		builder.Push(queryPlan)
 	}
 
+	if hasSeriesLimit {
+		builder.SeriesLimit(seriesLimit, seriesOffset)
+		if rowLimit != nil {
+			builder.Limit(*rowLimit)
+		}
+	}
+
 	if stmt.Target != nil {
 		builder.Target(stmt.Target.Measurement)
 	}
@@ -944,6 +961,36 @@ func buildExtendedPlan(ctx context.Context, stmt *influxql.SelectStatement, qc q
 	}
 
 	return builder.Build()
+}
+
+// seriesLimitAndOffset returns the SLIMIT and SOFFSET of the query.
+func seriesLimitAndOffset(schema hybridqp.Catalog) (int, int) {
+	opt, ok := schema.Options().(*query.ProcessorOptions)
+	if !ok {
+		return 0, 0
+	}
+	return opt.SLimit, opt.SOffset
+}
+
+// deferRowLimit removes LIMIT and OFFSET from the query options and returns
+// them, or nil if the query has none. It is used for queries with SLIMIT or
+// SOFFSET: ts-store and the operators below the series limit would otherwise
+// cut the rows before the series are selected, and drop rows of the selected
+// series.
+func deferRowLimit(schema *QuerySchema) *LimitTransformParameters {
+	if !schema.HasLimit() {
+		return nil
+	}
+
+	limit, offset := schema.LimitAndOffset()
+	para := &LimitTransformParameters{
+		Limit:     limit,
+		Offset:    offset,
+		LimitType: schema.LimitType(),
+	}
+	opt := schema.Options().(*query.ProcessorOptions)
+	opt.Limit, opt.Offset = 0, 0
+	return para
 }
 
 func BuildSources(ctx context.Context, qc query.LogicalPlanCreator, sources influxql.Sources, schema *QuerySchema, outerBinOp bool) (hybridqp.QueryNode, error) {

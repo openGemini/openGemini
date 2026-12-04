@@ -40,6 +40,7 @@ const tagSetAgg = 1
 var (
 	_ LogicalPlan = &LogicalAggregate{}
 	_ LogicalPlan = &LogicalLimit{}
+	_ LogicalPlan = &LogicalSeriesLimit{}
 	_ LogicalPlan = &LogicalFilter{}
 	_ LogicalPlan = &LogicalFilterBlank{}
 	_ LogicalPlan = &LogicalMerge{}
@@ -1090,6 +1091,78 @@ func (p *LogicalLimit) Type() string {
 }
 
 func (p *LogicalLimit) Digest() string {
+	if p.digest {
+		return string(p.digestName)
+	}
+	p.digest = true
+	p.digestName = p.digestName[:0]
+	p.digestName = encoding.MarshalUint32(p.digestName, uint32(p.LogicPlanType()))
+	p.digestName = encoding.MarshalUint64(p.digestName, p.inputs[0].ID())
+	return string(p.digestName)
+}
+
+// LogicalSeriesLimit applies SLIMIT and SOFFSET: it skips the first offset
+// series of its input and keeps the next limit series. A limit of 0 keeps
+// all the remaining series.
+type LogicalSeriesLimit struct {
+	LogicalPlanSingle
+
+	limit  int
+	offset int
+}
+
+func NewLogicalSeriesLimit(input hybridqp.QueryNode, schema hybridqp.Catalog, limit, offset int) *LogicalSeriesLimit {
+	seriesLimit := &LogicalSeriesLimit{
+		LogicalPlanSingle: *NewLogicalPlanSingle(input, schema),
+		limit:             limit,
+		offset:            offset,
+	}
+
+	seriesLimit.init()
+
+	return seriesLimit
+}
+
+func (p *LogicalSeriesLimit) New(inputs []hybridqp.QueryNode, schema hybridqp.Catalog, eTrait []hybridqp.Trait) hybridqp.QueryNode {
+	return NewLogicalSeriesLimit(inputs[0], schema, p.limit, p.offset)
+}
+
+// LimitAndOffset returns the SLIMIT and SOFFSET values of the node.
+func (p *LogicalSeriesLimit) LimitAndOffset() (int, int) {
+	return p.limit, p.offset
+}
+
+func (p *LogicalSeriesLimit) DeriveOperations() {
+	p.init()
+}
+
+func (p *LogicalSeriesLimit) init() {
+	p.ForwardInit(p.inputs[0])
+}
+
+func (p *LogicalSeriesLimit) Clone() hybridqp.QueryNode {
+	clone := &LogicalSeriesLimit{}
+	*clone = *p
+	clone.id = hybridqp.GenerateNodeId()
+	return clone
+}
+
+func (p *LogicalSeriesLimit) ExplainIterms(writer LogicalPlanWriter) {
+	writer.Item("slimit", p.limit)
+	writer.Item("soffset", p.offset)
+}
+
+func (p *LogicalSeriesLimit) Explain(writer LogicalPlanWriter) {
+	p.ExplainIterms(writer)
+	p.LogicalPlanBase.ExplainIterms(writer)
+	writer.Explain(p)
+}
+
+func (p *LogicalSeriesLimit) Type() string {
+	return GetType(p)
+}
+
+func (p *LogicalSeriesLimit) Digest() string {
 	if p.digest {
 		return string(p.digestName)
 	}
@@ -2687,6 +2760,13 @@ func (b *LogicalPlanBuilderImpl) CountDistinct() LogicalPlanBuilder {
 func (b *LogicalPlanBuilderImpl) Limit(para LimitTransformParameters) LogicalPlanBuilder {
 	last := b.stack.Pop()
 	plan := NewLogicalLimit(last, b.schema, para)
+	b.stack.Push(plan)
+	return b
+}
+
+func (b *LogicalPlanBuilderImpl) SeriesLimit(limit, offset int) LogicalPlanBuilder {
+	last := b.stack.Pop()
+	plan := NewLogicalSeriesLimit(last, b.schema, limit, offset)
 	b.stack.Push(plan)
 	return b
 }

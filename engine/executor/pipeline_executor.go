@@ -1393,6 +1393,11 @@ func (builder *ExecutorBuilder) addDefaultToDag(node hybridqp.QueryNode) (*Trans
 			p.(*LimitTransform).SetVertex(vertex)
 		}
 
+		if _, ok := node.(*LogicalSeriesLimit); ok {
+			p.(*SeriesLimitTransform).SetDag(builder.dag)
+			p.(*SeriesLimitTransform).SetVertex(vertex)
+		}
+
 		if node.Schema().Options().IsExcept() && node.Schema().Options().GetLimit() > 0 {
 			if _, ok := node.(*LogicalHttpSender); ok {
 				p.(*HttpSenderTransform).SetDag(builder.dag)

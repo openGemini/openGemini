@@ -457,6 +457,9 @@ func (opt *ProcessorOptions) validateExcept(stmt *influxql.SelectStatement) erro
 	if _, ok := stmt.Sources[0].(*influxql.Measurement); !ok {
 		return fmt.Errorf("except: sub-query or join-query is unsupported")
 	}
+	if stmt.SLimit > 0 || stmt.SOffset > 0 {
+		return fmt.Errorf("except: SLIMIT and SOFFSET are unsupported")
+	}
 	for i := range stmt.Fields {
 		if call, ok := stmt.Fields[i].Expr.(*influxql.Call); ok {
 			return fmt.Errorf("except:  %s is unsupported", call.Name)
