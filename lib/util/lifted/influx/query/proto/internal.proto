@@ -263,4 +263,5 @@ enum LogicPlanType
     LogicalGraph = 43;
     LogicalTableFunction = 44;
     LogicalLLMSemantic = 45;
+    LogicalSeriesLimit = 46;
 }

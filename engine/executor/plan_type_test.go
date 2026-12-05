@@ -296,6 +296,28 @@ func TestCachedPlanType(t *testing.T) {
 	}
 }
 
+func TestSeriesLimitPlanType(t *testing.T) {
+	newSchema := func(slimit, soffset int) hybridqp.Catalog {
+		fields := []*influxql.Field{
+			{
+				Expr: &influxql.VarRef{
+					Val:  "value",
+					Type: influxql.Integer,
+				},
+			},
+		}
+		opt := query.ProcessorOptions{
+			SLimit:  slimit,
+			SOffset: soffset,
+		}
+		return executor.NewQuerySchema(fields, []string{"value"}, &opt, nil)
+	}
+
+	assert.Equal(t, executor.NO_AGG_NO_GROUP, executor.NormalGetPlanType(newSchema(0, 0), nil))
+	assert.Equal(t, executor.UNKNOWN, executor.NormalGetPlanType(newSchema(1, 0), nil))
+	assert.Equal(t, executor.UNKNOWN, executor.NormalGetPlanType(newSchema(0, 1), nil))
+}
+
 func TestUnCachedPlan(t *testing.T) {
 	schema := NewAggGroupSchema()
 	queryNode := []hybridqp.QueryNode{&executor.LogicalHttpSenderHint{}}

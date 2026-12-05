@@ -147,6 +147,10 @@ func (p *LogicalLimit) LogicPlanType() internal.LogicPlanType {
 	return internal.LogicPlanType_LogicalLimit
 }
 
+func (p *LogicalSeriesLimit) LogicPlanType() internal.LogicPlanType {
+	return internal.LogicPlanType_LogicalSeriesLimit
+}
+
 func (p *LogicalExchange) LogicPlanType() internal.LogicPlanType {
 	return internal.LogicPlanType_LogicalExchange
 }
@@ -329,6 +333,10 @@ func (p *LogicalHashAgg) String() string {
 
 func (p *LogicalLimit) String() string {
 	return "LogicalLimit"
+}
+
+func (p *LogicalSeriesLimit) String() string {
+	return "LogicalSeriesLimit"
 }
 
 func (p *LogicalExchange) String() string {

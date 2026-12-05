@@ -119,6 +119,7 @@ const (
 	LogicPlanType_LogicalGraph             LogicPlanType = 43
 	LogicPlanType_LogicalTableFunction     LogicPlanType = 44
 	LogicPlanType_LogicalLLMSemantic       LogicPlanType = 45
+	LogicPlanType_LogicalSeriesLimit       LogicPlanType = 46
 )
 
 // Enum value maps for LogicPlanType.
@@ -170,6 +171,7 @@ var (
 		43: "LogicalGraph",
 		44: "LogicalTableFunction",
 		45: "LogicalLLMSemantic",
+		46: "LogicalSeriesLimit",
 	}
 	LogicPlanType_value = map[string]int32{
 		"LogicalExchange":          0,
@@ -218,6 +220,7 @@ var (
 		"LogicalGraph":             43,
 		"LogicalTableFunction":     44,
 		"LogicalLLMSemantic":       45,
+		"LogicalSeriesLimit":       46,
 	}
 )
 
@@ -2354,7 +2357,7 @@ const file_internal_proto_rawDesc = "" +
 	"\x06TagSet\x10\x00\x12\x11\n" +
 	"\rCountDistinct\x10\x01\x12\n" +
 	"\n" +
-	"\x06Normal\x10\x02*\xe9\a\n" +
+	"\x06Normal\x10\x02*\x81\b\n" +
 	"\rLogicPlanType\x12\x13\n" +
 	"\x0fLogicalExchange\x10\x00\x12\x10\n" +
 	"\fLogicalLimit\x10\x01\x12\x14\n" +
@@ -2404,7 +2407,8 @@ const file_internal_proto_rawDesc = "" +
 	"LogicalCTE\x10*\x12\x10\n" +
 	"\fLogicalGraph\x10+\x12\x18\n" +
 	"\x14LogicalTableFunction\x10,\x12\x16\n" +
-	"\x12LogicalLLMSemantic\x10-B\rZ\v./;executorb\x06proto3"
+	"\x12LogicalLLMSemantic\x10-\x12\x16\n" +
+	"\x12LogicalSeriesLimit\x10.B\rZ\v./;executorb\x06proto3"
 
 var (
 	file_internal_proto_rawDescOnce sync.Once

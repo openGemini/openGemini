@@ -24,6 +24,7 @@ import (
 	"github.com/openGemini/openGemini/lib/record"
 	"github.com/openGemini/openGemini/lib/syscontrol"
 	"github.com/openGemini/openGemini/lib/util/lifted/influx/httpd/config"
+	"github.com/openGemini/openGemini/lib/util/lifted/influx/influxql"
 	"github.com/openGemini/openGemini/lib/util/lifted/influx/meta"
 	"github.com/openGemini/openGemini/lib/util/lifted/influx/query"
 	"github.com/openGemini/openGemini/lib/util/lifted/promql2influxql"
@@ -981,4 +982,22 @@ func TestMergeFragments(t *testing.T) {
 	assert.Equal(t, 1, len(fragments))
 	assert.Equal(t, 1, fragments[0].Offset)
 	assert.Equal(t, 10, fragments[0].Length)
+}
+
+func TestIsSmartQuery_SeriesLimit(t *testing.T) {
+	h := &Handler{}
+	req := httptest.NewRequest(http.MethodGet, "/query?db=db0&rp=rp0", nil)
+	for _, tc := range []struct {
+		sql   string
+		smart bool
+	}{
+		{sql: "SELECT value FROM mst", smart: true},
+		{sql: "SELECT value FROM mst SLIMIT 1", smart: false},
+		{sql: "SELECT value FROM mst SOFFSET 1", smart: false},
+	} {
+		q, err := influxql.ParseQuery(tc.sql)
+		assert.NoError(t, err)
+		_, ok := h.IsSmartQuery(q, req)
+		assert.Equal(t, tc.smart, ok, tc.sql)
+	}
 }

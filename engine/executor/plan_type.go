@@ -202,6 +202,11 @@ func NormalGetPlanType(schema hybridqp.Catalog, stmt *influxql.SelectStatement) 
 		return UNKNOWN
 	}
 
+	// Avoid SLIMIT and SOFFSET, the templates have no series limit operator
+	if limit, offset := seriesLimitAndOffset(schema); limit > 0 || offset > 0 {
+		return UNKNOWN
+	}
+
 	// Avoid target regex source
 	if stmt != nil {
 		if stmt.Target != nil {

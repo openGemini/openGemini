@@ -1015,3 +1015,131 @@ func TestMockTSDBSystemWhenLocalStore(t *testing.T) {
 		})
 	}
 }
+
+// seriesLimitRow is one row of the result of TestSeriesLimit.
+type seriesLimitRow struct {
+	tag   string
+	time  int64
+	value int64
+}
+
+func collectSeriesLimitRows(results []executor.Chunk) []seriesLimitRow {
+	var rows []seriesLimitRow
+	for _, c := range results {
+		values := c.Column(0).IntegerValues()
+		for i := range c.TagIndex() {
+			start, end := c.TagIndex()[i], c.Len()
+			if i < c.TagLen()-1 {
+				end = c.TagIndex()[i+1]
+			}
+			tag, _ := c.Tags()[i].GetChunkTagValue("t")
+			for j := start; j < end; j++ {
+				rows = append(rows, seriesLimitRow{tag: tag, time: c.Time()[j], value: values[j]})
+			}
+		}
+	}
+	return rows
+}
+
+func TestSeriesLimit(t *testing.T) {
+	ddl := func(c *Catalog) error {
+		db, err := c.CreateDatabase("db0", "rp0")
+		if err != nil {
+			return err
+		}
+		mst0 := NewTable("mst0")
+		dataTypes := make(map[string]influxql.DataType)
+		dataTypes["t"] = influxql.Tag
+		dataTypes["v"] = influxql.Integer
+		mst0.AddDataTypes(dataTypes)
+		db.AddTable(mst0)
+		return nil
+	}
+	// three series t=a, t=b and t=c, each with the rows at time 1, 2 and 3
+	dml := func(s *Storage) error {
+		rdt := hybridqp.NewRowDataTypeImpl(influxql.VarRef{Val: "t", Type: influxql.String},
+			influxql.VarRef{Val: "v", Type: influxql.Integer})
+		builder := executor.NewChunkBuilder(rdt)
+		for i, tag := range []string{"a", "b", "c"} {
+			chunk := builder.NewChunk("mst0")
+			chunk.AppendTimes([]int64{1, 2, 3})
+			chunk.Column(0).AppendStringValues([]string{tag, tag, tag})
+			chunk.Column(0).AppendManyNotNil(3)
+			base := int64(i * 10)
+			chunk.Column(1).AppendIntegerValues([]int64{base, base + 1, base + 2})
+			chunk.Column(1).AppendManyNotNil(3)
+			pts := influx.PointTags{influx.Tag{Key: "t", Value: tag}}
+			if err := s.Write("db0.rp0.mst0", &pts, chunk); err != nil {
+				return err
+			}
+		}
+		return nil
+	}
+
+	for _, tc := range []struct {
+		name string
+		sql  string
+		exp  []seriesLimitRow
+	}{
+		{
+			name: "slimit",
+			sql:  "SELECT v FROM db0.rp0.mst0 GROUP BY t SLIMIT 2",
+			exp: []seriesLimitRow{{"a", 1, 0}, {"a", 2, 1}, {"a", 3, 2},
+				{"b", 1, 10}, {"b", 2, 11}, {"b", 3, 12}},
+		},
+		{
+			name: "slimit and soffset",
+			sql:  "SELECT v FROM db0.rp0.mst0 GROUP BY t SLIMIT 1 SOFFSET 1",
+			exp:  []seriesLimitRow{{"b", 1, 10}, {"b", 2, 11}, {"b", 3, 12}},
+		},
+		{
+			name: "soffset",
+			sql:  "SELECT v FROM db0.rp0.mst0 GROUP BY t SOFFSET 2",
+			exp:  []seriesLimitRow{{"c", 1, 20}, {"c", 2, 21}, {"c", 3, 22}},
+		},
+		{
+			name: "soffset beyond the last series",
+			sql:  "SELECT v FROM db0.rp0.mst0 GROUP BY t SOFFSET 3",
+			exp:  nil,
+		},
+		{
+			name: "limit applies to the rows of the selected series",
+			sql:  "SELECT v FROM db0.rp0.mst0 GROUP BY t LIMIT 1 SOFFSET 1",
+			exp:  []seriesLimitRow{{"b", 1, 10}},
+		},
+		{
+			name: "limit and offset with slimit",
+			sql:  "SELECT v FROM db0.rp0.mst0 GROUP BY t LIMIT 2 OFFSET 2 SLIMIT 2",
+			exp:  []seriesLimitRow{{"a", 3, 2}, {"b", 1, 10}},
+		},
+		{
+			name: "aggregate",
+			sql:  "SELECT sum(v) FROM db0.rp0.mst0 GROUP BY t SLIMIT 2 SOFFSET 1",
+			exp:  []seriesLimitRow{{"b", 0, 33}, {"c", 0, 63}},
+		},
+		{
+			name: "no group by returns a single series",
+			sql:  "SELECT v FROM db0.rp0.mst0 SOFFSET 1",
+			exp:  nil,
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			tsdb := NewTSDBSystem()
+			if err := tsdb.DDL(ddl); err != nil {
+				t.Fatal(err)
+			}
+			if err := tsdb.DML(dml); err != nil {
+				t.Fatal(err)
+			}
+			validated := false
+			validator := func(results []executor.Chunk) {
+				validated = true
+				assert.Equal(t, tc.exp, collectSeriesLimitRows(results))
+			}
+			if err := tsdb.ExecSQL(tc.sql, validator, nil, false); err != nil {
+				t.Fatal(err)
+			}
+			assert.True(t, validated, "the result is not validated")
+		})
+	}
+}

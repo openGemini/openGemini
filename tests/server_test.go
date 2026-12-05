@@ -8978,6 +8978,30 @@ func TestServer_Query_LimitAndOffset(t *testing.T) {
 			exp:     `{"results":[{"statement_id":0,"series":[{"name":"limited","tags":{"tennant":"paul"},"columns":["time","foo"],"values":[["2009-11-10T23:00:03Z",3]]}]}]}`,
 			params:  url.Values{"db": []string{"db0"}},
 		},
+		{
+			name:    "slimit - group by tennant",
+			command: `select foo from "limited" group by tennant slimit 1`,
+			exp:     `{"results":[{"statement_id":0,"series":[{"name":"limited","tags":{"tennant":"paul"},"columns":["time","foo"],"values":[["2009-11-10T23:00:02Z",2],["2009-11-10T23:00:03Z",3],["2009-11-10T23:00:04Z",4]]}]}]}`,
+			params:  url.Values{"db": []string{"db0"}},
+		},
+		{
+			name:    "slimit and soffset - group by tennant",
+			command: `select foo from "limited" group by tennant slimit 1 soffset 1`,
+			exp:     `{"results":[{"statement_id":0,"series":[{"name":"limited","tags":{"tennant":"todd"},"columns":["time","foo"],"values":[["2009-11-10T23:00:05Z",5]]}]}]}`,
+			params:  url.Values{"db": []string{"db0"}},
+		},
+		{
+			name:    "limit and soffset - group by tennant",
+			command: `select foo from "limited" group by tennant limit 1 soffset 1`,
+			exp:     `{"results":[{"statement_id":0,"series":[{"name":"limited","tags":{"tennant":"todd"},"columns":["time","foo"],"values":[["2009-11-10T23:00:05Z",5]]}]}]}`,
+			params:  url.Values{"db": []string{"db0"}},
+		},
+		{
+			name:    "soffset higher than number of series - group by tennant",
+			command: `select foo from "limited" group by tennant soffset 2`,
+			exp:     `{"results":[{"statement_id":0}]}`,
+			params:  url.Values{"db": []string{"db0"}},
+		},
 	}...)
 
 	for i, query := range test.queries {
