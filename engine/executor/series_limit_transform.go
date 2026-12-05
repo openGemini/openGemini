@@ -159,15 +159,19 @@ func (trans *SeriesLimitTransform) work(c Chunk) {
 		}
 	}
 
+	// The input chunk is copied instead of forwarded: its producer reuses it
+	// once it has been read, while the consumers may still be reading it.
 	switch kept {
 	case 0:
 	case len(tagIndex):
-		trans.sendChunk(c)
+		newChunk := trans.chunkPool.GetChunk()
+		c.CopyTo(newChunk)
+		trans.sendChunk(newChunk)
 	default:
 		trans.sendChunk(trans.keepSelectedSeries(c))
 	}
 
-	if trans.limit > 0 && trans.seriesNum > trans.offset+trans.limit {
+	if trans.limit > 0 && trans.seriesNum-trans.offset > trans.limit {
 		trans.abortSinkTransform()
 	}
 }
@@ -183,7 +187,8 @@ func (trans *SeriesLimitTransform) selectSeries(name string, tags []byte) bool {
 	if trans.seriesNum <= trans.offset {
 		return false
 	}
-	return trans.limit == 0 || trans.seriesNum <= trans.offset+trans.limit
+	// seriesNum-offset cannot overflow, unlike offset+limit.
+	return trans.limit == 0 || trans.seriesNum-trans.offset <= trans.limit
 }
 
 // keepSelectedSeries copies the rows of the tag groups marked in trans.keep

@@ -16,6 +16,7 @@ package executor_test
 
 import (
 	"context"
+	"math"
 	"strings"
 	"testing"
 
@@ -196,6 +197,15 @@ func TestSeriesLimitTransform(t *testing.T) {
 			offset:   4,
 			expected: []executor.Chunk{},
 		},
+		{
+			name:   "slimit at the largest integer with soffset",
+			limit:  math.MaxInt,
+			offset: 1,
+			expected: []executor.Chunk{
+				buildSeriesLimitChunk("mst", seriesLimitHostB, seriesLimitHostC1),
+				buildSeriesLimitChunk("mst", seriesLimitHostC2, seriesLimitHostD),
+			},
+		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			actual := runSeriesLimitTransform(t, tc.limit, tc.offset, buildSeriesLimitInput())
@@ -216,6 +226,56 @@ func TestSeriesLimitTransform_MeasurementName(t *testing.T) {
 
 	actual := runSeriesLimitTransform(t, 1, 1, input)
 	assertSeriesLimitChunks(t, []executor.Chunk{buildSeriesLimitChunk("mst2", rows)}, actual)
+}
+
+func TestSeriesLimitTransform_RecycledInput(t *testing.T) {
+	// Upstream operators reuse a chunk once it has been read, so the chunks
+	// sent by the transform must not share storage with its input.
+	rowDataType := buildSeriesLimitRowDataType()
+	trans := executor.NewSeriesLimitTransform([]hybridqp.RowDataType{rowDataType}, []hybridqp.RowDataType{rowDataType}, 2, 0)
+	input := executor.NewChunkPort(rowDataType)
+	output := executor.NewChunkPort(rowDataType)
+	require.NoError(t, executor.Connect(input, trans.Inputs[0]))
+	require.NoError(t, executor.Connect(trans.Outputs[0], output))
+
+	done := make(chan error, 1)
+	go func() {
+		done <- trans.Work(context.Background())
+	}()
+
+	for _, tc := range []struct {
+		name     string
+		input    []seriesLimitRows
+		expected []seriesLimitRows
+	}{
+		{
+			name:     "all series kept",
+			input:    []seriesLimitRows{seriesLimitHostA},
+			expected: []seriesLimitRows{seriesLimitHostA},
+		},
+		{
+			name:     "some series kept",
+			input:    []seriesLimitRows{seriesLimitHostB, seriesLimitHostC1},
+			expected: []seriesLimitRows{seriesLimitHostB},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			c := buildSeriesLimitChunk("mst", tc.input...)
+			input.State <- c
+			actual := <-output.State
+
+			// Refill the input chunk the way a CircularChunkPool reuses it.
+			c.Reset()
+			buildSeriesLimitChunk("mst", seriesLimitHostD).CopyTo(c)
+
+			assertSeriesLimitChunks(t, []executor.Chunk{buildSeriesLimitChunk("mst", tc.expected...)}, []executor.Chunk{actual})
+		})
+	}
+
+	input.Close()
+	_, ok := <-output.State
+	require.False(t, ok)
+	require.NoError(t, <-done)
 }
 
 func TestLogicalSeriesLimit(t *testing.T) {
