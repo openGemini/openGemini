@@ -31,7 +31,7 @@ require (
 	github.com/influxdata/influxdb-observability/common v0.5.6
 	github.com/influxdata/influxdb-observability/otel2influx v0.5.6
 	github.com/influxdata/influxql v1.3.0
-	github.com/klauspost/compress v1.19.2
+	github.com/klauspost/compress v1.20.2
 	github.com/nxadm/tail v1.4.11
 	github.com/openGemini/opengemini-client-go v0.9.1
 	github.com/panjf2000/ants/v2 v2.11.0
