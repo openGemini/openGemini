@@ -1,12 +1,12 @@
 module github.com/VictoriaMetrics/VictoriaMetrics
 
-go 1.24
+go 1.25
 
 require (
 	github.com/VictoriaMetrics/fastcache v1.12.2
 	github.com/VictoriaMetrics/metrics v1.24.0
 	github.com/golang/snappy v0.0.5-0.20220116011046-fa5810519dcb
-	github.com/klauspost/compress v1.18.7
+	github.com/klauspost/compress v1.20.2
 	github.com/valyala/gozstd v1.20.1
 	golang.org/x/sys v0.25.0
 )
