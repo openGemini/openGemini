@@ -236,5 +236,9 @@ func CheckSource(sources influxql.Sources) (Measurement, bool) {
 	if !ok {
 		return Measurement{}, false
 	}
-	return Measurement{Name: mst.Name}, true
+	return Measurement{
+		Database:        mst.Database,
+		RetentionPolicy: mst.RetentionPolicy,
+		Name:            mst.Name,
+	}, true
 }
