@@ -18,6 +18,7 @@ import (
 	"github.com/openGemini/openGemini/lib/util/lifted/influx/influxql"
 	meta2 "github.com/openGemini/openGemini/lib/util/lifted/influx/meta"
 	"github.com/openGemini/openGemini/lib/util/lifted/influx/query"
+	"github.com/openGemini/openGemini/lib/util/lifted/smart_query"
 	"github.com/openGemini/openGemini/lib/util/lifted/vm/protoparser/influx"
 	"github.com/stretchr/testify/assert"
 	"go.uber.org/zap"
@@ -59,6 +60,11 @@ func TestExplainAnalyzeWriter(t *testing.T) {
 
 type MockMetaClient struct {
 	meta.MetaClient
+	schemaErr error
+}
+
+func (m *MockMetaClient) CheckAndWriteSmartStmtSchema(*smart_query.SmartSelectStatement) error {
+	return m.schemaErr
 }
 
 func (m *MockMetaClient) CreateContinuousQuery(database, name, query string) error {
@@ -148,6 +154,17 @@ func MockExcuteStatement(tm time.Duration, statement influxql.Statement) error {
 	case <-ch:
 	}
 	return err
+}
+
+func TestExecuteSmartStatementReturnsSchemaError(t *testing.T) {
+	schemaErr := errors.New("invalid smart query schema")
+	e := StatementExecutor{MetaClient: &MockMetaClient{schemaErr: schemaErr}}
+	stmt := &smart_query.SmartSelectStatement{
+		Source: smart_query.Measurement{Name: "mst"},
+	}
+
+	err := e.ExecuteSmartStatement(stmt, make(chan *query.Result, 1))
+	assert.ErrorIs(t, err, schemaErr)
 }
 
 func TestExcuteStatementErr(t *testing.T) {

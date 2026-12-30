@@ -1200,6 +1200,12 @@ func (h *Handler) IsSmartQuery(q *influxql.Query, r *http.Request) (*smart_query
 	if !ok {
 		return nil, false
 	}
+	// The smart path is only for explicitly time-bounded queries. Unbounded
+	// selects fall back to the regular executor so smart-query cannot change
+	// their results or hide schema/routing errors.
+	if newTimeRange == &smart_query.WholeTimeRange {
+		return nil, false
+	}
 	fields, ok := smart_query.CheckFields(selectStmt.Fields)
 	if !ok {
 		return nil, false
@@ -1208,9 +1214,16 @@ func (h *Handler) IsSmartQuery(q *influxql.Query, r *http.Request) (*smart_query
 	if !ok {
 		return nil, false
 	}
+	if source.Database == "" {
+		source.Database = db
+	}
+	if source.RetentionPolicy == "" {
+		source.RetentionPolicy = rp
+	}
+	if source.Database == "" {
+		return nil, false
+	}
 	hintType := hybridqp.GetHintType(selectStmt)
-	source.Database = db
-	source.RetentionPolicy = rp
 	smartStmt := &smart_query.SmartSelectStatement{
 		Condition:       newCond,
 		StartT:          newTimeRange.Min,

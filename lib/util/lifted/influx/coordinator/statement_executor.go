@@ -220,7 +220,8 @@ func (e *StatementExecutor) executeSmartSelectStatement(stmt *smart_query.SmartS
 	stmt.Source.NameVersion = influx.GetNameWithVersion(stmt.Source.Name, 0)
 	err := e.MetaClient.CheckAndWriteSmartStmtSchema(stmt)
 	if err != nil {
-		return nil
+		logger.GetLogger().Error("CheckAndWriteSmartStmtSchema failed", zap.Error(err))
+		return err
 	}
 	// startTime, endTime, err := stmt.ParseTime(nil)
 	if stmt.StartT.IsZero() {
